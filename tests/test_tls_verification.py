@@ -135,6 +135,15 @@ class TestSelfSignedCertificate(unittest.TestCase):
             client.request("get", "https://example.invalid", {})
             self.assertIs(session.request.call_args.kwargs["verify"], setting)
 
+    def test_requests_client_passes_a_ca_bundle_path(self):
+        session = mock.Mock()
+        session.request.return_value = mock.Mock(status_code=200, content=b"{}", headers={})
+        client = RequestsClient(verify_ssl_certs="/etc/ssl/proxy-ca.pem", session=session)
+        client.request("get", "https://example.invalid", {})
+        self.assertEqual(
+            session.request.call_args.kwargs["verify"], "/etc/ssl/proxy-ca.pem"
+        )
+
 
 @unittest.skipIf(pycurl is None, "pycurl not available")
 class TestPycurlVerification(unittest.TestCase):

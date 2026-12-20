@@ -86,7 +86,7 @@ ten99policy.api_base = 'https://api.1099policy.com'  # Default API base URL
 - `api_key`: Your API key for authentication.
 - `environment`: The API environment to use (`'production'` or `'sandbox'`).
 - `api_base`: The base URL for API requests.
-- `verify_ssl_certs`: Whether to verify the API's TLS certificate. Defaults to `True`. If you are behind a proxy that re-signs HTTPS traffic, point the `REQUESTS_CA_BUNDLE` environment variable at a CA bundle that includes the proxy's certificate rather than turning this off: with `False`, anyone who can intercept your traffic can read your API key.
+- `verify_ssl_certs`: Whether to verify the API's TLS certificate. Defaults to `True`. If you are behind a proxy that re-signs HTTPS traffic, point the `REQUESTS_CA_BUNDLE` environment variable (or `verify_ssl_certs` itself) at a CA bundle that includes the proxy's certificate rather than turning this off: with `False`, anyone who can intercept your traffic can read your API key.
 - `log`: Console logging, off (`None`) by default. You can also set it with the `TEN99POLICY_LOG` environment variable.
   - `'info'` prints one line per request and per response: the method, the path and the status code.
   - `'debug'` also prints the request and response bodies, which include your contractors' personal details (names, emails, addresses). Tax IDs and any field named like a secret, token or password are masked, and the API key is never printed. Use it while debugging, not in production.

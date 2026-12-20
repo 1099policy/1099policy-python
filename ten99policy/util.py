@@ -70,14 +70,17 @@ def log_info(message, **params):
 SENSITIVE_KEY_PARTS = ("tax_identification", "secret", "token", "password")
 REDACTED = "[REDACTED]"
 
-# `key: value` / `key=value` pairs with a sensitive key inside free text: a
-# body that is not JSON, a dict the API sent back as a string, a query string.
-_SENSITIVE_PAIR_RE = re.compile(
-    r"""(?P<key>['"]?[\w.\-\[\]]*(?:%s)[\w.\-\[\]]*['"]?\s*[:=]\s*)"""
-    r"""(?P<value>'[^']*'|"[^"]*"|[^\s,;&}\]]+)"""
-    % "|".join(SENSITIVE_KEY_PARTS),
-    re.IGNORECASE,
+# `key: value` / `key=value` pairs inside free text: a body that is not JSON,
+# a dict the API sent back as a string, a query string. The key pattern only
+# starts where a key can start (not in the middle of a word) and the value is
+# matched separately, so masking stays linear in the length of the text: an
+# earlier single pattern backtracked quadratically on long runs of word
+# characters, and 30 KB of them took over ten seconds.
+_KEY_CHARS = r"[\w.\-\[\]]"
+_PAIR_KEY_RE = re.compile(
+    r"""(?<!%s)['"]?(?P<name>%s+)['"]?\s*[:=]\s*""" % (_KEY_CHARS, _KEY_CHARS)
 )
+_PAIR_VALUE_RE = re.compile(r"""'[^']*'|"[^"]*"|[^\s,;&}\]]+""")
 
 
 def _is_sensitive_key(key):
@@ -86,12 +89,35 @@ def _is_sensitive_key(key):
 
 
 def _mask_text(text):
-    def repl(match):
-        value = match.group("value")
-        quote = value[0] if value[:1] in ("'", '"') else ""
-        return match.group("key") + quote + REDACTED + quote
+    out = []
+    pos = 0
+    while True:
+        key = _PAIR_KEY_RE.search(text, pos)
+        if key is None:
+            break
+        out.append(text[pos : key.end()])
+        pos = key.end()
+        if not _is_sensitive_key(key.group("name")):
+            # Carry on right after the separator, so a sensitive pair in
+            # this value ("note=password=x") is still found.
+            continue
+        value = _PAIR_VALUE_RE.match(text, pos)
+        if value is None:
+            continue
+        quote = value.group()[0] if value.group()[:1] in ("'", '"') else ""
+        out.append(quote + REDACTED + quote)
+        pos = value.end()
+    out.append(text[pos:])
+    return "".join(out)
 
-    return _SENSITIVE_PAIR_RE.sub(repl, text)
+
+def debug_bodies_logged():
+    """Whether a log_debug line would go anywhere: the console or a handler.
+
+    Masking a body costs a JSON parse and a walk over every string in it, so
+    callers only build the masked copy when it will be logged.
+    """
+    return _console_log_level() == "debug" or logger.isEnabledFor(logging.DEBUG)
 
 
 def redact(value):

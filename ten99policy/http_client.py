@@ -151,7 +151,7 @@ class HTTPClient(object):
                     (
                         "Initiating retry %i for request %s %s after "
                         "sleeping %.2f seconds."
-                        % (num_retries, method, url, sleep_time)
+                        % (num_retries, method, util.redact(url), sleep_time)
                     )
                 )
                 time.sleep(sleep_time)
@@ -279,7 +279,11 @@ class RequestsClient(HTTPClient):
         kwargs = {}
         # Honour verify_ssl_certs. This used to be hard-coded to False, so
         # the certificate was never checked whatever the setting (Notion #518).
-        kwargs["verify"] = bool(self._verify_ssl_certs)
+        # A string is a path to a CA bundle, which requests accepts as is.
+        verify = self._verify_ssl_certs
+        if not isinstance(verify, six.string_types):
+            verify = bool(verify)
+        kwargs["verify"] = verify
 
         if self._proxy:
             kwargs["proxies"] = self._proxy

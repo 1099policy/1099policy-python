@@ -3,6 +3,7 @@
 import contextlib
 import io
 import json
+import time
 import unittest
 from unittest import mock
 
@@ -88,6 +89,21 @@ class TestConsoleLogging(unittest.TestCase):
             self.assertNotIn(value, out)
         self.assertIn(util.REDACTED, out)
 
+    def test_bodies_are_not_masked_when_nothing_would_log_them(self):
+        # Masking parses and walks the whole body; skip it unless it's logged.
+        with mock.patch.object(util, "redact_for_log") as redact_for_log:
+            self._create()
+        redact_for_log.assert_not_called()
+
+    def test_logging_handler_gets_masked_bodies_with_console_off(self):
+        with self.assertLogs("ten99policy", level="DEBUG") as captured:
+            out = self._create()
+        self.assertEqual(out, "")
+        logged = "\n".join(captured.output)
+        self.assertIn("API response body", logged)
+        for value in (TAX_ID, SECRET, "hunter2", DUMMY_KEY):
+            self.assertNotIn(value, logged)
+
     def test_sdk_still_sends_the_real_values(self):
         self._create()
         _, _, post_data = self.client.calls[0]
@@ -127,6 +143,21 @@ class TestRedact(unittest.TestCase):
             "{'tax_identification': '[REDACTED]', \"secret\": \"[REDACTED]\"}",
         )
         self.assertEqual(util.redact("Invalid token"), "Invalid token")
+
+    def test_sensitive_pair_inside_another_value(self):
+        self.assertEqual(
+            util.redact("note=password=hunter2 ok"),
+            "note=password=[REDACTED] ok",
+        )
+
+    def test_long_text_is_masked_quickly(self):
+        # The first version's pattern backtracked quadratically: 30 KB of
+        # word characters took over ten seconds.
+        text = "a" * 300000 + " secret=s " + "b.c-" * 50000
+        start = time.time()
+        masked = util.redact_for_log(json.dumps({"doc": text}))
+        self.assertLess(time.time() - start, 2)
+        self.assertIn("secret=[REDACTED]", masked)
 
     def test_redact_for_log(self):
         self.assertIsNone(util.redact_for_log(None))

@@ -189,7 +189,9 @@ class APIRequestor(object):
 
     def specific_api_error(self, rbody, rcode, resp, rheaders, error_data, error_code):
         # Log the received error data
-        util.log_info("Ten99Policy API error received", error_message=error_data)
+        util.log_info(
+            "Ten99Policy API error received", error_message=util.redact(error_data)
+        )
 
         # Convert the error_code to its corresponding exception class name
         class_name = "".join(word.title() for word in error_code.split("_")) + "Error"
@@ -316,11 +318,12 @@ class APIRequestor(object):
             method=method,
             path=util.redact(abs_url),
         )
-        util.log_debug(
-            "Post details",
-            post_data=util.redact_for_log(params),
-            api_version=self.api_version,
-        )
+        if util.debug_bodies_logged():
+            util.log_debug(
+                "Post details",
+                post_data=util.redact_for_log(params),
+                api_version=self.api_version,
+            )
 
         if is_streaming:
             (
@@ -340,7 +343,8 @@ class APIRequestor(object):
             path=util.redact(abs_url),
             response_code=rcode,
         )
-        util.log_debug("API response body", body=util.redact_for_log(rcontent))
+        if util.debug_bodies_logged():
+            util.log_debug("API response body", body=util.redact_for_log(rcontent))
 
         return rcontent, rcode, rheaders, my_api_key
 
