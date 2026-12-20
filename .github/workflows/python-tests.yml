@@ -49,3 +49,38 @@ jobs:
       with:
         name: coverage-report-${{ matrix.python-version }}
         path: coverage.xml
+
+  # What customers get is the package's declared dependencies, not
+  # requirements.txt. Build it, install it into an empty environment and
+  # import it, so a missing dependency fails here (Notion #521: six was
+  # missing and `import ten99policy` failed after a clean install).
+  clean-install:
+    runs-on: ubuntu-latest
+
+    strategy:
+      matrix:
+        python-version: ['3.10', '3.13']
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+
+    - name: Set up Python ${{ matrix.python-version }}
+      uses: actions/setup-python@v5
+      with:
+        python-version: ${{ matrix.python-version }}
+
+    - name: Build the package
+      run: |
+        python -m pip install --upgrade pip build
+        python -m build --outdir dist .
+
+    - name: Install each artifact into an empty environment and import it
+      run: |
+        for artifact in dist/*.whl dist/*.tar.gz; do
+          python -m venv "$RUNNER_TEMP/clean"
+          "$RUNNER_TEMP/clean/bin/pip" install "$artifact"
+          # Run from outside the checkout so the installed copy is imported.
+          (cd "$RUNNER_TEMP" && "$RUNNER_TEMP/clean/bin/python" -c "import ten99policy; print(ten99policy.__file__)")
+          rm -rf "$RUNNER_TEMP/clean"
+        done

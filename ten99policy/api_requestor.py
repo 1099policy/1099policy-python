@@ -71,6 +71,51 @@ def _build_api_url(url, query, query_string=None):
     return urlunsplit((scheme, netloc, path, query, fragment))
 
 
+def _default_port(scheme):
+    return {"http": 80, "https": 443}.get(scheme)
+
+
+def _absolute_url(api_base, url):
+    """Join api_base and a request path, refusing anything else (Notion #520).
+
+    List objects take the path for their next request from the API's
+    response, so it must not be able to send the API key to another host:
+    "%s%s" % ("https://api.1099policy.com", ".attacker.invalid/x") is
+    https://api.1099policy.com.attacker.invalid/x. Only a path that starts
+    with a single "/" is accepted, and the result must keep api_base's
+    scheme, host and port. This raises before anything is sent.
+    """
+    if (
+        not isinstance(url, six.string_types)
+        or not url.startswith("/")
+        or url.startswith("//")
+        or "\\" in url
+    ):
+        raise error.APIError(
+            "Refusing to send a request to %r: expected a path on %s that "
+            "starts with a single \"/\"." % (url, api_base)
+        )
+
+    abs_url = "%s%s" % (api_base, url)
+
+    base = urlsplit(api_base)
+    final = urlsplit(abs_url)
+    base_scheme = base.scheme.lower()
+    final_scheme = final.scheme.lower()
+    if (
+        final_scheme != base_scheme
+        or final.hostname != base.hostname
+        or (final.port or _default_port(final_scheme))
+        != (base.port or _default_port(base_scheme))
+    ):
+        raise error.APIError(
+            "Refusing to send a request to %s: it is not on %s."
+            % (abs_url, api_base)
+        )
+
+    return abs_url
+
+
 class APIRequestor(object):
     def __init__(
         self,
@@ -224,7 +269,7 @@ class APIRequestor(object):
                 "questions."
             )
 
-        abs_url = "%s%s" % (self.api_base, url)
+        abs_url = _absolute_url(self.api_base, url)
 
         # Don't use strict form encoding by changing the square bracket control
         # characters back to their literals. This is fine by the server, and
@@ -264,10 +309,16 @@ class APIRequestor(object):
             for key, value in six.iteritems(supplied_headers):
                 headers[key] = value
 
-        util.log_info("Request to Ten99Policy api", method=method, path=abs_url)
+        # Bodies are only logged with log = 'debug', and then with tax IDs,
+        # secrets, tokens and passwords masked (Notion #519).
+        util.log_info(
+            "Request to Ten99Policy api",
+            method=method,
+            path=util.redact(abs_url),
+        )
         util.log_debug(
             "Post details",
-            post_data=encoded_params,
+            post_data=util.redact_for_log(params),
             api_version=self.api_version,
         )
 
@@ -284,8 +335,12 @@ class APIRequestor(object):
                 method, abs_url, headers, post_data
             )
 
-        util.log_info("Ten99Policy API response", path=abs_url, response_code=rcode)
-        util.log_debug("API response body", body=rcontent)
+        util.log_info(
+            "Ten99Policy API response",
+            path=util.redact(abs_url),
+            response_code=rcode,
+        )
+        util.log_debug("API response body", body=util.redact_for_log(rcontent))
 
         return rcontent, rcode, rheaders, my_api_key
 

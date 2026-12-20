@@ -3,6 +3,7 @@ from __future__ import absolute_import, division, print_function
 import functools
 import hmac
 import io
+import json
 import logging
 import sys
 import os
@@ -61,6 +62,68 @@ def log_info(message, **params):
     if _console_log_level() in ["debug", "info"]:
         print(msg, file=sys.stderr)
     logger.info(msg)
+
+
+# Fields whose values never go to the console log, even with log = 'debug'
+# (Notion #519). A key matches if it contains one of these, case ignored, so
+# "webhook_secret" and "access_token" are masked too.
+SENSITIVE_KEY_PARTS = ("tax_identification", "secret", "token", "password")
+REDACTED = "[REDACTED]"
+
+# `key: value` / `key=value` pairs with a sensitive key inside free text: a
+# body that is not JSON, a dict the API sent back as a string, a query string.
+_SENSITIVE_PAIR_RE = re.compile(
+    r"""(?P<key>['"]?[\w.\-\[\]]*(?:%s)[\w.\-\[\]]*['"]?\s*[:=]\s*)"""
+    r"""(?P<value>'[^']*'|"[^"]*"|[^\s,;&}\]]+)"""
+    % "|".join(SENSITIVE_KEY_PARTS),
+    re.IGNORECASE,
+)
+
+
+def _is_sensitive_key(key):
+    key = six.text_type(key).lower()
+    return any(part in key for part in SENSITIVE_KEY_PARTS)
+
+
+def _mask_text(text):
+    def repl(match):
+        value = match.group("value")
+        quote = value[0] if value[:1] in ("'", '"') else ""
+        return match.group("key") + quote + REDACTED + quote
+
+    return _SENSITIVE_PAIR_RE.sub(repl, text)
+
+
+def redact(value):
+    """Copy of `value` (dicts, lists, strings) with sensitive fields masked."""
+    if isinstance(value, dict):
+        return dict(
+            (k, REDACTED if _is_sensitive_key(k) and v is not None else redact(v))
+            for k, v in six.iteritems(value)
+        )
+    if isinstance(value, (list, tuple)):
+        return [redact(v) for v in value]
+    if isinstance(value, six.string_types):
+        return _mask_text(value)
+    return value
+
+
+def redact_for_log(body):
+    """A request or response body as a string that is safe to log."""
+    if body is None:
+        return None
+    if isinstance(body, (bytes, bytearray)):
+        body = body.decode("utf-8", "replace")
+    if isinstance(body, (dict, list, tuple)):
+        return json.dumps(redact(body), default=six.text_type)
+    if not isinstance(body, six.string_types):
+        # A streamed response: reading it here would consume it.
+        return "(streamed body, not logged)"
+    try:
+        data = json.loads(body)
+    except ValueError:
+        return _mask_text(body)
+    return json.dumps(redact(data))
 
 
 def _test_or_live_environment():

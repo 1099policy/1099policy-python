@@ -277,7 +277,9 @@ class RequestsClient(HTTPClient):
 
     def _request_internal(self, method, url, headers, post_data, is_streaming):
         kwargs = {}
-        kwargs["verify"] = False
+        # Honour verify_ssl_certs. This used to be hard-coded to False, so
+        # the certificate was never checked whatever the setting (Notion #518).
+        kwargs["verify"] = bool(self._verify_ssl_certs)
 
         if self._proxy:
             kwargs["proxies"] = self._proxy
@@ -543,7 +545,15 @@ class PycurlClient(HTTPClient):
             pycurl.HTTPHEADER,
             ["%s: %s" % (k, v) for k, v in six.iteritems(dict(headers))],
         )
-        self._curl.setopt(pycurl.SSL_VERIFYHOST, False)
+        # Check the certificate and that it is for the host we asked for,
+        # unless verify_ssl_certs is off (Notion #518). This used to switch
+        # the host-name check off for everyone.
+        if self._verify_ssl_certs:
+            self._curl.setopt(pycurl.SSL_VERIFYPEER, 1)
+            self._curl.setopt(pycurl.SSL_VERIFYHOST, 2)
+        else:
+            self._curl.setopt(pycurl.SSL_VERIFYPEER, 0)
+            self._curl.setopt(pycurl.SSL_VERIFYHOST, 0)
 
         try:
             self._curl.perform()

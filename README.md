@@ -79,8 +79,6 @@ import ten99policy
 ten99policy.api_key = 'your_api_key_here'
 ten99policy.environment = 'production'  # or 'sandbox' for testing
 ten99policy.api_base = 'https://api.1099policy.com'  # Default API base URL
-ten99policy.verify_ssl_certs = True  # Set to False if you encounter SSL issues
-ten99policy.log = 'debug'  # Logging level ('debug' or 'info')
 ```
 
 **Configuration Parameters:**
@@ -88,8 +86,12 @@ ten99policy.log = 'debug'  # Logging level ('debug' or 'info')
 - `api_key`: Your API key for authentication.
 - `environment`: The API environment to use (`'production'` or `'sandbox'`).
 - `api_base`: The base URL for API requests.
-- `verify_ssl_certs`: Whether to verify SSL certificates.
-- `log`: Logging level for console output (`'debug'` or `'info'`).
+- `verify_ssl_certs`: Whether to verify the API's TLS certificate. Defaults to `True`. If you are behind a proxy that re-signs HTTPS traffic, point the `REQUESTS_CA_BUNDLE` environment variable at a CA bundle that includes the proxy's certificate rather than turning this off: with `False`, anyone who can intercept your traffic can read your API key.
+- `log`: Console logging, off (`None`) by default. You can also set it with the `TEN99POLICY_LOG` environment variable.
+  - `'info'` prints one line per request and per response: the method, the path and the status code.
+  - `'debug'` also prints the request and response bodies, which include your contractors' personal details (names, emails, addresses). Tax IDs and any field named like a secret, token or password are masked, and the API key is never printed. Use it while debugging, not in production.
+
+The library also logs the same lines to the standard `logging` logger named `ten99policy`, whatever `log` is set to; configure that logger as you would any other.
 
 ## Usage
 

@@ -255,7 +255,7 @@ class TestRequestsClient(unittest.TestCase):
         )
 
         self.mock_session.request.assert_called_with(
-            "get", "http://example.com", headers={}, data=None, timeout=30, verify=False
+            "get", "http://example.com", headers={}, data=None, timeout=30, verify=True
         )
         self.assertEqual(content, mock_response.content)
         self.assertEqual(status_code, 200)
@@ -279,7 +279,7 @@ class TestRequestsClient(unittest.TestCase):
             headers={},
             data="data",
             timeout=30,
-            verify=False,
+            verify=True,
         )
         self.assertEqual(content, mock_response.content)
         self.assertEqual(status_code, 201)
@@ -303,7 +303,7 @@ class TestRequestsClient(unittest.TestCase):
             headers={},
             data=None,
             timeout=30,
-            verify=False,
+            verify=True,
             stream=True,
         )
         self.assertEqual(content, mock_response.raw)
@@ -560,7 +560,7 @@ class TestRequestsClientWithProxy(unittest.TestCase):
             headers={},
             data=None,
             timeout=80,
-            verify=False,
+            verify=True,
             proxies=expected_proxies,
         )
         self.assertEqual(content, mock_response.content)
