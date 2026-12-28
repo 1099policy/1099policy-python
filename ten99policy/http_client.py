@@ -151,7 +151,7 @@ class HTTPClient(object):
                     (
                         "Initiating retry %i for request %s %s after "
                         "sleeping %.2f seconds."
-                        % (num_retries, method, url, sleep_time)
+                        % (num_retries, method, util.redact(url), sleep_time)
                     )
                 )
                 time.sleep(sleep_time)
@@ -277,7 +277,13 @@ class RequestsClient(HTTPClient):
 
     def _request_internal(self, method, url, headers, post_data, is_streaming):
         kwargs = {}
-        kwargs["verify"] = False
+        # Honour verify_ssl_certs. This used to be hard-coded to False, so
+        # the certificate was never checked whatever the setting (Notion #518).
+        # A string is a path to a CA bundle, which requests accepts as is.
+        verify = self._verify_ssl_certs
+        if not isinstance(verify, six.string_types):
+            verify = bool(verify)
+        kwargs["verify"] = verify
 
         if self._proxy:
             kwargs["proxies"] = self._proxy
@@ -543,7 +549,15 @@ class PycurlClient(HTTPClient):
             pycurl.HTTPHEADER,
             ["%s: %s" % (k, v) for k, v in six.iteritems(dict(headers))],
         )
-        self._curl.setopt(pycurl.SSL_VERIFYHOST, False)
+        # Check the certificate and that it is for the host we asked for,
+        # unless verify_ssl_certs is off (Notion #518). This used to switch
+        # the host-name check off for everyone.
+        if self._verify_ssl_certs:
+            self._curl.setopt(pycurl.SSL_VERIFYPEER, 1)
+            self._curl.setopt(pycurl.SSL_VERIFYHOST, 2)
+        else:
+            self._curl.setopt(pycurl.SSL_VERIFYPEER, 0)
+            self._curl.setopt(pycurl.SSL_VERIFYHOST, 0)
 
         try:
             self._curl.perform()

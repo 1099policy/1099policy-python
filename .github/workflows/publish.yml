@@ -32,6 +32,12 @@ jobs:
           python-version: '3.12'
       - run: pip install build twine
       - run: python -m build --sdist
+      # Don't publish a package that can't be imported after a clean install
+      # (Notion #521).
+      - run: |
+          python -m venv "$RUNNER_TEMP/clean"
+          "$RUNNER_TEMP/clean/bin/pip" install dist/*.tar.gz
+          cd "$RUNNER_TEMP" && "$RUNNER_TEMP/clean/bin/python" -c "import ten99policy"
       - run: twine upload dist/*
         env:
           TWINE_USERNAME: __token__

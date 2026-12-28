@@ -29,6 +29,10 @@ setup(
     install_requires=[
         'requests >= 2.20; python_version >= "3.0"',
         'requests[security] >= 2.20; python_version < "3.0"',
+        # The package imports six at the top level. It was only in
+        # requirements.txt, so a clean `pip install ten99policy` could not
+        # be imported (Notion #521).
+        "six >= 1.16.0",
     ],
     python_requires=">=2.7, !=3.0.*, !=3.1.*, !=3.2.*, !=3.3.*",
     project_urls={
